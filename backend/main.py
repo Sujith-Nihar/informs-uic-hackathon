@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from typing import Any
 
 from dotenv import load_dotenv
@@ -18,6 +19,7 @@ load_dotenv(dotenv_path=Path(__file__).parent / ".env")
 
 import db  # noqa: E402
 from agent import run_analysis, run_chat  # noqa: E402
+from data_api import query as data_query  # noqa: E402
 
 db.init_db()
 
@@ -131,6 +133,38 @@ async def coordinator_edit(req: CoordinatorEditRequest) -> dict[str, Any]:
 @app.get("/api/coordinator/log")
 async def coordinator_log(limit: int = 100) -> dict[str, Any]:
     return {"entries": db.list_decisions(limit=limit)}
+
+
+@app.get("/api/patients")
+async def list_patients() -> dict[str, Any]:
+    """Return a list of high-utilization patients for the dashboard picker."""
+    sql = (
+        "SELECT id, first, last, age, gender, ed_visits, "
+        "ed_inpatient_total_cost, chronic_condition_count "
+        "FROM patient_summary "
+        "ORDER BY ed_inpatient_total_cost DESC LIMIT 12"
+    )
+    try:
+        rows = await data_query(sql)
+        patients: list[dict[str, Any]] = []
+        for row in rows:
+            first = re.sub(r"\d+", "", str(row.get("first") or "")).strip()
+            last = re.sub(r"\d+", "", str(row.get("last") or "")).strip()
+            name = " ".join(part for part in (first, last) if part)
+            patients.append(
+                {
+                    "id": row.get("id"),
+                    "name": name,
+                    "age": row.get("age"),
+                    "gender": row.get("gender"),
+                    "ed_visits": row.get("ed_visits"),
+                    "ed_inpatient_total_cost": row.get("ed_inpatient_total_cost"),
+                    "chronic_condition_count": row.get("chronic_condition_count"),
+                }
+            )
+        return {"patients": patients}
+    except Exception:  # noqa: BLE001
+        return {"patients": []}
 
 
 if __name__ == "__main__":
