@@ -67,20 +67,21 @@ export default function PatientSearch({ onSearch, loading }) {
   return (
     <form onSubmit={submit} className="flex flex-1 items-center gap-3">
       <div className="relative flex-1 max-w-xl">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
         <input
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Search patient by name..."
-          className="w-full rounded-lg border border-slate-300 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+          className="w-full rounded-md border border-paper-3 bg-paper pl-10 pr-4 py-2 text-[13px] text-ink placeholder:text-ink-3 placeholder:italic focus:border-crimson focus:outline-none focus:ring-2 focus:ring-crimson/20 disabled:opacity-60"
+          style={{ fontFamily: 'var(--font-sans)' }}
           disabled={loading}
         />
       </div>
       <button
         type="submit"
         disabled={loading || !value.trim()}
-        className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md bg-crimson px-4 py-2 font-display text-[12px] font-semibold uppercase tracking-widest text-paper hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loading ? 'Analyzing…' : 'Analyze'}
       </button>
@@ -89,7 +90,8 @@ export default function PatientSearch({ onSearch, loading }) {
           onChange={handleSelect}
           disabled={loading}
           defaultValue=""
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md border border-paper-3 bg-paper px-3 py-2 text-[12px] text-ink focus:border-crimson focus:outline-none focus:ring-2 focus:ring-crimson/20 disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ fontFamily: 'var(--font-sans)' }}
         >
           <option value="" disabled>
             Choose a demo patient…
@@ -102,7 +104,7 @@ export default function PatientSearch({ onSearch, loading }) {
         </select>
         {usedFallback && (
           <span
-            className="flex items-center text-amber-600"
+            className="flex items-center text-ochre"
             title="Could not load patient list from API; showing fallback options."
           >
             <AlertTriangle className="h-4 w-4" />

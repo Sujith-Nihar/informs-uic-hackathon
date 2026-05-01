@@ -66,6 +66,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "provider": "groq",
         "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        "chat_model": os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b"),
         "groq_key_configured": bool(os.getenv("GROQ_API_KEY"))
         and os.getenv("GROQ_API_KEY") != "your_groq_key_here",
     }

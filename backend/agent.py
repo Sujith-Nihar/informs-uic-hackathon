@@ -19,6 +19,9 @@ from system_prompt import CHAT_SYSTEM_PROMPT, SYSTEM_PROMPT
 from tools import TOOL_DEFINITIONS, execute_tool
 
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+# Chat uses a smaller/faster sibling so follow-ups feel snappy. Same family
+# as the analysis model so the <edit>...</edit> syntax behaves identically.
+CHAT_MODEL = os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b")
 MAX_AGENT_TURNS = 12
 
 TOOL_PROGRESS_LABELS = {
@@ -158,20 +161,72 @@ async def run_analysis(patient_name: str) -> AsyncIterator[dict[str, Any]]:
         }
 
 
+def _compact_history_for_chat(
+    history: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Drop tool noise from an analysis conversation so chat fits in 8K TPM.
+
+    Keeps: CHAT_SYSTEM_PROMPT, first user message (the analysis kickoff),
+    last assistant text message (final synthesis JSON), and any plain
+    user/assistant text turns that came after it.
+    Drops: tool_use blocks, tool result messages, intermediate empty
+    assistant turns. The chat model can re-fetch via tools if it needs to.
+    """
+    out: list[dict[str, Any]] = [
+        {"role": "system", "content": CHAT_SYSTEM_PROMPT}
+    ]
+    if not history:
+        return out
+
+    first_user = next(
+        (
+            m for m in history
+            if m.get("role") == "user"
+            and isinstance(m.get("content"), str)
+            and m["content"].strip()
+        ),
+        None,
+    )
+    if first_user:
+        out.append({"role": "user", "content": first_user["content"]})
+
+    last_text_idx = -1
+    last_text_msg = None
+    for i, m in enumerate(history):
+        if (
+            m.get("role") == "assistant"
+            and isinstance(m.get("content"), str)
+            and m["content"].strip()
+            and not m.get("tool_calls")
+        ):
+            last_text_idx = i
+            last_text_msg = m
+    if last_text_msg:
+        out.append({"role": "assistant", "content": last_text_msg["content"]})
+        for m in history[last_text_idx + 1:]:
+            role = m.get("role")
+            content = m.get("content")
+            if not isinstance(content, str) or not content.strip():
+                continue
+            if role == "user":
+                out.append({"role": "user", "content": content})
+            elif role == "assistant" and not m.get("tool_calls"):
+                out.append({"role": "assistant", "content": content})
+    return out
+
+
 async def run_chat(
     user_message: str, conversation_history: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
     """Send a follow-up message; allow tool use; return final text."""
     client = _client()
-    history = list(conversation_history or [])
-    if not history or history[0].get("role") != "system":
-        history.insert(0, {"role": "system", "content": CHAT_SYSTEM_PROMPT})
+    history = _compact_history_for_chat(conversation_history or [])
     history.append({"role": "user", "content": user_message})
 
     async with httpx.AsyncClient() as http_client:
         for _ in range(MAX_AGENT_TURNS):
             response = await client.chat.completions.create(
-                model=MODEL,
+                model=CHAT_MODEL,
                 messages=history,
                 tools=TOOL_DEFINITIONS,
                 tool_choice="auto",

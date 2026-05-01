@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Hospital,
   AlertTriangle,
   User,
   ClipboardCheck,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 
 import PatientSearch from './components/PatientSearch.jsx'
-import PatientProfile from './components/PatientProfile.jsx'
+import PatientHero from './components/PatientHero.jsx'
 import BarrierCards from './components/BarrierCards.jsx'
 import CarePlan from './components/CarePlan.jsx'
 import ChatInterface from './components/ChatInterface.jsx'
@@ -157,6 +157,7 @@ export default function App() {
     )
   }
 
+  const [noteSavedAt, setNoteSavedAt] = useState(null)
   async function handleNoteCommit() {
     if (!coordinatorNote.trim() || !analysis?.patient) return
     await logCoordinatorAction({
@@ -165,6 +166,7 @@ export default function App() {
       action_type: 'note',
       details: { summary: coordinatorNote.trim() },
     })
+    setNoteSavedAt(Date.now())
     refreshAudit()
   }
 
@@ -262,42 +264,85 @@ export default function App() {
     switch (activeTab) {
       case 'overview':
         return (
-          <div className="grid h-full grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-              <PatientProfile patient={analysis?.patient} />
-            </div>
-            <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4">
-              <h3 className="text-sm font-semibold text-slate-700">
-                Barrier severity
+          <div className="grid h-full grid-cols-1 gap-6 md:grid-cols-3">
+            <div className="paper md:col-span-2 rounded-lg p-6">
+              <span className="eyebrow">Top barriers</span>
+              <h3 className="mt-1 font-display text-xl font-medium text-ink">
+                Where the system is failing this patient
               </h3>
-              <ul className="flex flex-col gap-2 text-sm text-slate-700">
-                <li className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
-                  <span className="font-medium">HIGH</span>
-                  <span className="ml-auto tabular-nums text-slate-500">
-                    {severityCounts.HIGH}
+              <div className="mt-4 flex flex-col gap-3">
+                {(analysis?.barriers || []).slice(0, 3).map((b, i) => (
+                  <div
+                    key={i}
+                    className="accent-bar relative rounded-md bg-paper-2 p-3 pl-4"
+                    style={{
+                      '--bar-color': {
+                        FINANCIAL: 'var(--color-crimson)',
+                        SOCIAL: 'var(--color-ochre)',
+                        CLINICAL: 'var(--color-cat-clinical)',
+                        ACCESS: 'var(--color-cat-access)',
+                      }[b.category] || 'var(--color-ink-3)',
+                    }}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="eyebrow">{b.category}</span>
+                      <span className="font-mono text-[11px] tracking-wider text-ink-3">
+                        {b.severity}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-display text-[15px] font-medium text-ink">
+                      {b.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] italic text-ink-3 line-clamp-1">
+                      {b.evidence}
+                    </p>
+                  </div>
+                ))}
+                {(analysis?.barriers || []).length === 0 && (
+                  <p className="font-display italic text-[14px] text-ink-3">
+                    No barriers identified yet.
+                  </p>
+                )}
+              </div>
+              {(analysis?.barriers || []).length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('barriers')}
+                  className="mt-4 font-mono text-[11px] tracking-wider text-ink-3 hover:text-ink"
+                >
+                  ··· VIEW ALL {analysis.barriers.length} BARRIERS →
+                </button>
+              )}
+            </div>
+
+            <div className="paper flex flex-col rounded-lg p-6">
+              <span className="eyebrow">Severity breakdown</span>
+              <ul className="mt-3 flex flex-col gap-2.5">
+                <li className="flex items-center gap-3">
+                  <span className="h-2.5 w-2.5 rounded-full bg-crimson" />
+                  <span className="font-display text-[15px] text-ink-2">High</span>
+                  <span className="ml-auto font-mono text-[14px] tabular-nums text-ink">
+                    {String(severityCounts.HIGH).padStart(2, '0')}
                   </span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                  <span className="font-medium">MEDIUM</span>
-                  <span className="ml-auto tabular-nums text-slate-500">
-                    {severityCounts.MEDIUM}
+                <li className="flex items-center gap-3">
+                  <span className="h-2.5 w-2.5 rounded-full bg-ochre" />
+                  <span className="font-display text-[15px] text-ink-2">Medium</span>
+                  <span className="ml-auto font-mono text-[14px] tabular-nums text-ink">
+                    {String(severityCounts.MEDIUM).padStart(2, '0')}
                   </span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  <span className="font-medium">LOW</span>
-                  <span className="ml-auto tabular-nums text-slate-500">
-                    {severityCounts.LOW}
+                <li className="flex items-center gap-3">
+                  <span className="h-2.5 w-2.5 rounded-full bg-sage" />
+                  <span className="font-display text-[15px] text-ink-2">Low</span>
+                  <span className="ml-auto font-mono text-[14px] tabular-nums text-ink">
+                    {String(severityCounts.LOW).padStart(2, '0')}
                   </span>
                 </li>
               </ul>
-              <div className="mt-2 border-t border-slate-200 pt-3">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Care plan
-                </h4>
-                <p className="mt-1 line-clamp-1 text-sm text-slate-700">
+              <div className="mt-5 border-t border-rule pt-4">
+                <span className="eyebrow">Care plan</span>
+                <p className="mt-1 font-display italic text-[14px] text-ink-2 line-clamp-3">
                   {carePlanSummary}
                 </p>
               </div>
@@ -305,9 +350,9 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab('careplan')}
                 disabled={!analysis?.care_plan}
-                className="mt-auto self-start rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-40"
+                className="mt-auto self-start rounded-md bg-ink-deep px-3.5 py-1.5 text-[12px] font-medium uppercase tracking-widest text-paper hover:bg-ink disabled:opacity-30"
               >
-                Jump to Care Plan
+                Open care plan →
               </button>
             </div>
           </div>
@@ -330,7 +375,12 @@ export default function App() {
               carePlan={analysis?.care_plan}
               patient={analysis?.patient}
               noteValue={coordinatorNote}
-              onNoteChange={setCoordinatorNote}
+              onNoteChange={(v) => {
+                setCoordinatorNote(v)
+                if (noteSavedAt) setNoteSavedAt(null)
+              }}
+              onSaveNote={handleNoteCommit}
+              noteSavedAt={noteSavedAt}
               onApprove={handleApprove}
               onSaveEdit={handleSaveEdit}
               onAskFollowUp={handleAskFollowUp}
@@ -368,26 +418,35 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50">
-      <header className="flex items-center gap-4 bg-slate-900 px-5 py-3 text-white shadow">
-        <div className="flex items-center gap-2">
-          <Hospital className="h-6 w-6 text-sky-300" />
-          <h1 className="text-lg font-semibold tracking-tight">Care Barrier Agent</h1>
-        </div>
-        <div className="ml-4 flex-1">
-          <PatientSearch onSearch={handleSearch} loading={loading} />
+    <div className="flex h-screen flex-col bg-paper">
+      {/* Editorial masthead */}
+      <header className="app-header bg-ink-deep text-paper">
+        <div className="mx-auto flex max-w-[1480px] items-center gap-6 px-6 py-3">
+          <div className="flex shrink-0 flex-col leading-tight">
+            <span className="font-mono text-[10px] tracking-[0.22em] text-paper-2 opacity-60">
+              ISSUE №01
+            </span>
+            <h1 className="font-display text-[20px] font-medium tracking-tight">
+              Care Barrier Agent
+            </h1>
+          </div>
+          <div className="ml-2 hidden h-9 w-px bg-paper opacity-20 md:block" />
+          <div className="flex-1">
+            <PatientSearch onSearch={handleSearch} loading={loading} />
+          </div>
         </div>
       </header>
 
       {error && (
-        <div className="flex items-center gap-2 border-b border-red-300 bg-red-50 px-5 py-2 text-sm text-red-700">
-          <AlertTriangle className="h-4 w-4" />
-          {error}
+        <div className="flex items-center gap-2 border-b border-crimson bg-crimson-pale px-6 py-2 text-[12px] text-crimson">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          <span className="font-medium">{error}</span>
         </div>
       )}
 
-      <div className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50">
-        <nav className="flex flex-row gap-1 px-3 pt-2">
+      {/* Tab bar */}
+      <nav className="app-tabs sticky top-0 z-10 border-b border-rule bg-paper">
+        <div className="mx-auto flex max-w-[1480px] items-end gap-1 px-6 pt-3">
           {TABS.map((t) => {
             const Icon = t.icon
             const isActive = activeTab === t.id
@@ -396,23 +455,58 @@ export default function App() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
+                className={`group flex items-center gap-2 px-4 py-2.5 text-[13px] tracking-wide transition-colors ${
                   isActive
-                    ? 'border-b-2 border-sky-700 bg-white text-sky-700'
-                    : 'border-b-2 border-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                    ? 'border-b-2 border-crimson font-display font-medium text-ink'
+                    : 'border-b-2 border-transparent font-display text-ink-3 hover:text-ink'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {t.label}
+                <Icon className="h-3.5 w-3.5" />
+                <span className="uppercase" style={{ letterSpacing: '0.08em', fontSize: '11px' }}>
+                  {t.label}
+                </span>
               </button>
             )
           })}
-        </nav>
-      </div>
+        </div>
+      </nav>
 
-      <main className="flex min-h-0 flex-1 flex-col p-3">
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          {renderTab()}
+      <main className="flex min-h-0 flex-1 flex-col">
+        <div className="mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 flex-col gap-5 overflow-auto px-6 py-5">
+          {/* Patient hero — only when patient is loaded and not loading */}
+          {!loading && analysis && <PatientHero analysis={analysis} />}
+
+          {/* Empty state */}
+          {!loading && !analysis && !error && (
+            <div className="paper flex flex-1 flex-col items-center justify-center rounded-lg p-12 text-center">
+              <span className="eyebrow">Empty case file</span>
+              <h2 className="mt-2 font-display text-3xl font-medium text-ink">
+                Select a patient to begin
+              </h2>
+              <p className="mt-3 max-w-md font-display italic text-[15px] text-ink-2">
+                Use the dropdown in the header to choose a demo patient. The
+                agent will compile their barrier dossier — clinical, social,
+                financial, and access — in about 90 seconds.
+              </p>
+              <div className="mt-6 h-px w-12 bg-rule" />
+            </div>
+          )}
+
+          {/* Tab content panel */}
+          <div className="paper flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={loading ? '__loading__' : activeTab}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22, ease: 'easeOut' }}
+                className="flex h-full flex-col overflow-hidden"
+              >
+                {renderTab()}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
       </main>
     </div>
