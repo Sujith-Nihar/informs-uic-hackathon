@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Hospital, AlertTriangle } from 'lucide-react'
+import {
+  Hospital,
+  AlertTriangle,
+  User,
+  ClipboardCheck,
+  Activity,
+  MessageSquare,
+  ClipboardList,
+} from 'lucide-react'
 
 import PatientSearch from './components/PatientSearch.jsx'
 import PatientProfile from './components/PatientProfile.jsx'
@@ -16,6 +24,15 @@ import {
   logCoordinatorAction,
 } from './api.js'
 
+const TABS = [
+  { id: 'overview', label: 'Overview', icon: User },
+  { id: 'barriers', label: 'Barriers', icon: AlertTriangle },
+  { id: 'careplan', label: 'Care Plan', icon: ClipboardCheck },
+  { id: 'timeline', label: 'Timeline', icon: Activity },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'audit', label: 'Audit', icon: ClipboardList },
+]
+
 export default function App() {
   const [analysis, setAnalysis] = useState(null)
   const [conversation, setConversation] = useState([])
@@ -30,6 +47,7 @@ export default function App() {
   const [dismissed, setDismissed] = useState(new Set())
   const [edits, setEdits] = useState({})
   const [approved, setApproved] = useState(false)
+  const [activeTab, setActiveTab] = useState('overview')
 
   useEffect(() => {
     refreshAudit()
@@ -55,6 +73,7 @@ export default function App() {
     setDismissed(new Set())
     setEdits({})
     setApproved(false)
+    setActiveTab('overview')
     try {
       let final = null
       for await (const event of analyzePatientStream(name)) {
@@ -174,6 +193,19 @@ export default function App() {
     try {
       const res = await chat(message, conversation)
       setConversation(res.conversation)
+      if (res.care_plan_edit && res.care_plan_edit.recommendation_id) {
+        await handleSaveEdit(
+          res.care_plan_edit.recommendation_id,
+          res.care_plan_edit.changes || {},
+        )
+        setChatHistory((h) => [
+          ...h,
+          {
+            role: 'assistant',
+            text: 'Applied edit to ' + res.care_plan_edit.recommendation_id,
+          },
+        ])
+      }
       setChatHistory((h) => [...h, { role: 'assistant', text: res.reply }])
       if (analysis?.patient) {
         await logCoordinatorAction({
@@ -196,6 +228,143 @@ export default function App() {
 
   function handleAskFollowUp(question) {
     setChatSuggestion(question)
+    setActiveTab('chat')
+  }
+
+  const barriers = analysis?.barriers || []
+  const severityCounts = barriers.reduce(
+    (acc, b) => {
+      const sev = (b.severity || '').toUpperCase()
+      if (sev === 'HIGH') acc.HIGH += 1
+      else if (sev === 'MEDIUM') acc.MEDIUM += 1
+      else if (sev === 'LOW') acc.LOW += 1
+      return acc
+    },
+    { HIGH: 0, MEDIUM: 0, LOW: 0 },
+  )
+  const carePlanSummary =
+    analysis?.care_plan?.summary ||
+    (analysis?.care_plan?.recommendations?.length
+      ? `${analysis.care_plan.recommendations.length} recommendation${
+          analysis.care_plan.recommendations.length === 1 ? '' : 's'
+        } proposed`
+      : 'No care plan yet.')
+
+  function renderTab() {
+    if (loading) {
+      return (
+        <div className="flex h-full items-center justify-center p-5">
+          <ProgressIndicator progress={progress} />
+        </div>
+      )
+    }
+
+    switch (activeTab) {
+      case 'overview':
+        return (
+          <div className="grid h-full grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <PatientProfile patient={analysis?.patient} />
+            </div>
+            <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4">
+              <h3 className="text-sm font-semibold text-slate-700">
+                Barrier severity
+              </h3>
+              <ul className="flex flex-col gap-2 text-sm text-slate-700">
+                <li className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                  <span className="font-medium">HIGH</span>
+                  <span className="ml-auto tabular-nums text-slate-500">
+                    {severityCounts.HIGH}
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  <span className="font-medium">MEDIUM</span>
+                  <span className="ml-auto tabular-nums text-slate-500">
+                    {severityCounts.MEDIUM}
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  <span className="font-medium">LOW</span>
+                  <span className="ml-auto tabular-nums text-slate-500">
+                    {severityCounts.LOW}
+                  </span>
+                </li>
+              </ul>
+              <div className="mt-2 border-t border-slate-200 pt-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Care plan
+                </h4>
+                <p className="mt-1 line-clamp-1 text-sm text-slate-700">
+                  {carePlanSummary}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('careplan')}
+                disabled={!analysis?.care_plan}
+                className="mt-auto self-start rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-40"
+              >
+                Jump to Care Plan
+              </button>
+            </div>
+          </div>
+        )
+      case 'barriers':
+        return (
+          <div className="h-full overflow-hidden">
+            <BarrierCards
+              barriers={analysis?.barriers || []}
+              dismissed={dismissed}
+              onDismiss={handleDismissBarrier}
+              onAskFollowUp={handleAskFollowUp}
+            />
+          </div>
+        )
+      case 'careplan':
+        return (
+          <div className="h-full overflow-hidden">
+            <CarePlan
+              carePlan={analysis?.care_plan}
+              patient={analysis?.patient}
+              noteValue={coordinatorNote}
+              onNoteChange={setCoordinatorNote}
+              onApprove={handleApprove}
+              onSaveEdit={handleSaveEdit}
+              onAskFollowUp={handleAskFollowUp}
+              approved={approved}
+            />
+          </div>
+        )
+      case 'timeline':
+        return (
+          <div className="h-96">
+            <Timeline timeline={analysis?.timeline} />
+          </div>
+        )
+      case 'chat':
+        return (
+          <div className="flex h-full flex-1 flex-col">
+            <ChatInterface
+              onSend={handleSendChat}
+              history={chatHistory}
+              sending={chatSending}
+              suggestion={chatSuggestion}
+              onSuggestionConsumed={() => setChatSuggestion(null)}
+            />
+          </div>
+        )
+      case 'audit':
+        return (
+          <div className="h-full overflow-hidden">
+            <AuditTrail entries={auditEntries} />
+          </div>
+        )
+      default:
+        return null
+    }
   }
 
   return (
@@ -217,58 +386,35 @@ export default function App() {
         </div>
       )}
 
-      <main className="grid flex-1 min-h-0 grid-cols-12 gap-3 overflow-hidden p-3">
-        <aside className="col-span-3 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <PatientProfile patient={analysis?.patient} />
-        </aside>
+      <div className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50">
+        <nav className="flex flex-row gap-1 px-3 pt-2">
+          {TABS.map((t) => {
+            const Icon = t.icon
+            const isActive = activeTab === t.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'border-b-2 border-sky-700 bg-white text-sky-700'
+                    : 'border-b-2 border-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
 
-        <section className="col-span-5 flex min-h-0 flex-col gap-3 overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-            {loading ? (
-              <div className="flex h-full items-center justify-center p-5">
-                <ProgressIndicator progress={progress} />
-              </div>
-            ) : (
-              <BarrierCards
-                barriers={analysis?.barriers || []}
-                dismissed={dismissed}
-                onDismiss={handleDismissBarrier}
-                onAskFollowUp={handleAskFollowUp}
-              />
-            )}
-          </div>
-          <div className="h-44 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-            <Timeline timeline={analysis?.timeline} />
-          </div>
-        </section>
-
-        <section className="col-span-4 flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <CarePlan
-            carePlan={analysis?.care_plan}
-            noteValue={coordinatorNote}
-            onNoteChange={setCoordinatorNote}
-            onApprove={handleApprove}
-            onSaveEdit={handleSaveEdit}
-            onAskFollowUp={handleAskFollowUp}
-            approved={approved}
-          />
-        </section>
+      <main className="flex min-h-0 flex-1 flex-col p-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+          {renderTab()}
+        </div>
       </main>
-
-      <footer className="grid h-56 shrink-0 grid-cols-12 gap-3 border-t border-slate-200 bg-white p-3">
-        <div className="col-span-7 overflow-hidden rounded-lg border border-slate-200">
-          <ChatInterface
-            onSend={handleSendChat}
-            history={chatHistory}
-            sending={chatSending}
-            suggestion={chatSuggestion}
-            onSuggestionConsumed={() => setChatSuggestion(null)}
-          />
-        </div>
-        <div className="col-span-5 overflow-hidden rounded-lg border border-slate-200">
-          <AuditTrail entries={auditEntries} />
-        </div>
-      </footer>
     </div>
   )
 }

@@ -200,12 +200,30 @@ async def run_chat(
                     )
                 continue
 
+            reply_text = msg.content or ""
+            edit_match = re.search(
+                r"<edit>\s*(\{.*?\})\s*</edit>", reply_text, re.DOTALL
+            )
+            care_plan_edit: dict[str, Any] | None = None
+            if edit_match:
+                try:
+                    care_plan_edit = json.loads(edit_match.group(1))
+                except json.JSONDecodeError:
+                    care_plan_edit = None
+                if care_plan_edit is not None:
+                    reply_text = (
+                        reply_text[: edit_match.start()]
+                        + reply_text[edit_match.end():]
+                    ).strip()
+
             return {
-                "reply": msg.content or "",
+                "reply": reply_text,
                 "conversation": history,
+                "care_plan_edit": care_plan_edit,
             }
 
     return {
         "reply": "[chat exceeded max turns]",
         "conversation": history,
+        "care_plan_edit": None,
     }
