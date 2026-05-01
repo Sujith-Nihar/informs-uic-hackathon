@@ -175,7 +175,9 @@ export async function exportCarePlanAsPdf({ patient, carePlan }) {
     }
     if (rec.resource_url) {
       const label = rec.resource_label || 'Resource'
-      const linkText = `↗ ${label}: ${rec.resource_url}`
+      // No leading Unicode arrow — jsPDF's default WinAnsi font has no glyph
+      // for U+2197 and would corrupt the rest of the line into UTF-16 garbage.
+      const linkText = `${label}: ${rec.resource_url}`
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(10)
       doc.setTextColor(2, 132, 199)
